@@ -33,6 +33,7 @@ const envSchema = z.object({
     .url()
     .default('https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token'),
   ADSB_LOL_BASE_URL: z.string().url().default('https://api.adsb.lol'),
+  ADSB_FI_BASE_URL: z.string().url().default('https://opendata.adsb.fi/api'),
   AVIATIONSTACK_BASE_URL: z.string().url().default('https://api.aviationstack.com/v1'),
   FLIGHT_TRACKING_MODE: z.enum(['auto', 'mock']).default('auto'),
 

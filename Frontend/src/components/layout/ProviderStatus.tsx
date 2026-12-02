@@ -29,7 +29,7 @@ export function ProviderStatus() {
   const rows = data
     ? [
         ['Routes', keyed(data.flightPlans.state, 'FlightPlanDB', 'Generated')],
-        ['Traffic', keyed(data.traffic.state, 'OpenSky (auth)', 'OpenSky anon. / ADSB.lol')],
+        ['Traffic', keyed(data.traffic.state, 'OpenSky (auth)', 'OpenSky · adsb.fi · ADSB.lol')],
         ['Schedules', scheduleLabel],
         ['Weather', 'aviationweather.gov, Open-Meteo'],
         ['Daylight', 'Computed locally'],

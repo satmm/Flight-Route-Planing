@@ -6,7 +6,7 @@ const icaoCode = z
   .trim()
   .regex(/^[A-Za-z0-9]{3,4}$/, 'Expected a 3–4 character airport code')
   .transform((value) => value.toUpperCase());
-const provider = z.enum(['opensky', 'adsblol', 'mock']);
+const provider = z.enum(['opensky', 'adsbfi', 'adsblol', 'mock']);
 const planId = z.string().trim().min(3).max(64);
 const aircraft = z.string().trim().regex(/^[A-Za-z0-9]{2,6}$/).default(DEFAULT_AIRCRAFT);
 const flightId = z.string().trim().regex(/^[A-Za-z0-9]{2,12}$/);

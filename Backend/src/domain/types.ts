@@ -96,7 +96,7 @@ export interface FuelEstimate {
   source: 'local-estimator';
 }
 
-export type LiveFlightProvider = 'opensky' | 'adsblol' | 'mock';
+export type LiveFlightProvider = 'opensky' | 'adsbfi' | 'adsblol' | 'mock';
 
 export interface LiveFlight {
   id: string;

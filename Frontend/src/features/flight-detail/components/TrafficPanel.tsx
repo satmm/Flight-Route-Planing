@@ -8,7 +8,7 @@ import { useNow } from '../../../hooks/useNow';
 import { formatAltitude, formatInt, formatRelative, metersToFeet } from '../../../lib/units';
 import { flightKey, useFlightDetail } from '../FlightDetailContext';
 
-const SOURCE_LABEL = { opensky: 'OpenSky', adsblol: 'ADSB.lol', mock: 'no feed' } as const;
+const SOURCE_LABEL = { opensky: 'OpenSky', adsbfi: 'adsb.fi', adsblol: 'ADSB.lol', mock: 'no feed' } as const;
 const COLUMNS = '4px minmax(0, 1fr) 64px 52px';
 
 export function TrafficPanel({ maxHeight }: { maxHeight?: BoxProps['maxHeight'] }) {

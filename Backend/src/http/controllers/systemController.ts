@@ -27,11 +27,11 @@ export function createSystemController(cache: MemoryCache, flights: FlightServic
         fallback: 'Great-circle routes generated from the bundled airport database',
       },
       traffic: {
-        provider: env.FLIGHT_TRACKING_MODE === 'mock' ? 'disabled' : 'opensky+adsblol',
+        provider: env.FLIGHT_TRACKING_MODE === 'mock' ? 'disabled' : 'opensky+adsbfi+adsblol',
         configured: features.openSkyAuthenticated,
         ...providerHealth.get('openSkyAuth', features.openSkyAuthenticated),
         requiresKey: 'OPENSKY_CLIENT_ID / OPENSKY_CLIENT_SECRET (optional)',
-        fallback: 'Anonymous OpenSky, then ADSB.lol',
+        fallback: 'Anonymous OpenSky, adsb.fi and ADSB.lol in parallel',
       },
       schedules: {
         provider: 'aviationstack',
