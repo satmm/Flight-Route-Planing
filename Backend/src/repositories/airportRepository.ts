@@ -58,7 +58,7 @@ export class AirportRepository {
   }
 
   private async load(): Promise<void> {
-    const rows = this.csvPath ? await readCsvRows(this.csvPath) : bundledRows();
+    const rows = this.csvPath ? await readCsvRowsOrFallback(this.csvPath) : bundledRows();
     const airports = rows
       .map(([countryCode, regionName, iata, icao, name, latitude, longitude]): Airport => ({
         countryCode,
@@ -83,6 +83,19 @@ export class AirportRepository {
 function bundledRows(): AirportRow[] {
   // Static path on purpose: lets bundlers inline the file. Resolves to Backend/data from src/ and dist/.
   return require('../../data/airports.json') as AirportRow[];
+}
+
+/**
+ * A misconfigured override (e.g. a stale AIRPORT_CSV_PATH left in a hosting
+ * dashboard) must not take the whole API down: warn loudly and use the bundled data.
+ */
+async function readCsvRowsOrFallback(csvPath: string): Promise<AirportRow[]> {
+  try {
+    return await readCsvRows(csvPath);
+  } catch (error) {
+    logger.warn({ err: error, csvPath }, 'AIRPORT_CSV_PATH is unreadable — falling back to bundled airport data');
+    return bundledRows();
+  }
 }
 
 async function readCsvRows(csvPath: string): Promise<AirportRow[]> {

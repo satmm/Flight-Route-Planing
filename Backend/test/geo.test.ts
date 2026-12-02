@@ -59,3 +59,12 @@ describe('aviationstack time correction', () => {
     assert.equal(localWallTimeToUtc('2026-12-02T08:00:00+00:00', 'America/New_York'), '2026-12-02T13:00:00.000Z');
   });
 });
+
+describe('airport repository', () => {
+  it('falls back to bundled data when AIRPORT_CSV_PATH points at a missing file', async () => {
+    const { AirportRepository } = await import('../src/repositories/airportRepository');
+    const repository = new AirportRepository('./public/iata-icao.csv');
+    const [match] = await repository.search('VIDP', 1);
+    assert.equal(match?.icao, 'VIDP');
+  });
+});
