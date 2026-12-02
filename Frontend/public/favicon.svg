@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28">
+  <!-- Same heading-bug glyph as the header BrandMark. -->
+  <style>
+    .ink { color: #17191C; }
+    @media (prefers-color-scheme: dark) { .ink { color: #E7E5E0; } }
+  </style>
+  <g class="ink">
+    <circle cx="14" cy="14" r="12.25" fill="none" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M14 4.5 L18.5 13 L14 11 L9.5 13 Z" fill="currentColor"/>
+    <path d="M14 23.5 V16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -6,43 +6,52 @@ import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import { corsOrigins, env } from './config/env';
 import { logger } from './config/logger';
-import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
-import { metricsMiddleware } from './middlewares/metricsMiddleware';
-import { requestContext } from './middlewares/requestContext';
-import { createApiRoutes } from './routes';
-import { createServiceContainer, ServiceContainer } from './services/serviceContainer';
+import { Container } from './container';
+import { errorHandler, notFoundHandler } from './http/middlewares/errorHandler';
+import { requestContext } from './http/middlewares/requestContext';
+import { createApiRouter } from './http/routes';
 
-export function createApp(container: ServiceContainer = createServiceContainer()) {
+export function createApp(container: Container) {
   const app = express();
 
+  app.disable('x-powered-by');
+  // Behind nginx / a load balancer: trust the first proxy for client IPs (rate limiting).
+  app.set('trust proxy', 1);
+
   app.use(requestContext);
-  app.use(metricsMiddleware);
-  app.use(pinoHttp({ logger }));
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => req.id,
+      autoLogging: { ignore: (req) => req.url === '/api/health' },
+      serializers: {
+        req: (req) => ({ id: req.id, method: req.method, url: req.url }),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+    }),
+  );
   app.use(helmet());
   app.use(compression());
   app.use(
     cors({
-      origin: (origin, callback) => {
-        if (!origin || corsOrigins.includes(origin)) {
-          callback(null, true);
-          return;
-        }
-        callback(new Error(`Origin ${origin} is not allowed by CORS`));
-      },
+      // Unknown origins get no CORS headers (browser blocks) rather than a 500.
+      origin: (origin, callback) => callback(null, !origin || corsOrigins.includes(origin)),
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '100kb' }));
   app.use(
+    '/api',
     rateLimit({
       windowMs: env.RATE_LIMIT_WINDOW_MS,
       limit: env.RATE_LIMIT_MAX,
-      standardHeaders: true,
+      standardHeaders: 'draft-7',
       legacyHeaders: false,
+      skip: (req) => req.path === '/health',
     }),
   );
 
-  app.get('/', (_req, res) => res.json({ service: 'flight-navigation-backend', status: 'running' }));
-  app.use('/api', createApiRoutes(container.flightController));
+  app.get('/', (_req, res) => res.json({ service: 'flight-navigation-api', docs: '/api/health' }));
+  app.use('/api', createApiRouter(container.flightController, container.systemController));
   app.use(notFoundHandler);
   app.use(errorHandler);
 

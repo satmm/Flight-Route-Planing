@@ -3,20 +3,39 @@ services:
     build:
       context: ./Backend
     env_file:
-      - ./Backend/.env
-    ports:
-      - "5000:5000"
-    volumes:
-      - ./Frontend/public/iata-icao.csv:/app/data/iata-icao.csv:ro
+      - path: ./Backend/.env
+        required: false # every provider has a keyless fallback
     environment:
-      AIRPORT_CSV_PATH: /app/data/iata-icao.csv
+      NODE_ENV: production
+      PORT: 5000
+      CORS_ORIGINS: http://localhost:8080
+      AVIATIONSTACK_USAGE_FILE: /app/state/aviationstack-usage.json
+    volumes:
+      - backend-state:/app/state # survives rebuilds, so quota counting is accurate
+    # Not published: only nginx (frontend) talks to it over the compose network.
+    # Uncomment to call the API directly from the host:
+    # ports:
+    #   - "5000:5000"
+    expose:
+      - "5000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/api/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
   frontend:
     build:
       context: ./Frontend
-      args:
-        VITE_API_BASE_URL: http://localhost:5000/api
+    # nginx serves the SPA and proxies /api + /ws to the backend (same origin, no CORS).
     ports:
-      - "5173:80"
+      - "8080:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  backend-state:

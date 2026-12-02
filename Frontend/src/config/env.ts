@@ -1,23 +1,34 @@
+/**
+ * Runtime configuration. Everything defaults to same-origin so the app works
+ * unchanged behind the Vite dev proxy and the production nginx proxy.
+ */
+function resolveWsBase(): string {
+  if (import.meta.env.VITE_WS_BASE_URL) return import.meta.env.VITE_WS_BASE_URL.replace(/\/$/, '');
+  const api = import.meta.env.VITE_API_BASE_URL;
+  const origin = api && /^https?:/.test(api) ? new URL(api).origin : window.location.origin;
+  return origin.replace(/^http/, 'ws');
+}
+
 export const config = {
-  apiBaseUrl: import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api',
-  wsBaseUrl: import.meta.env.VITE_WS_BASE_URL ?? deriveWebSocketUrl(import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api'),
-  liveWsEnabled: deriveLiveWsEnabled(),
-  tileUrl: import.meta.env.VITE_TILE_URL ?? 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-  tileAttribution: import.meta.env.VITE_TILE_ATTRIBUTION ?? '&copy; OpenStreetMap contributors',
-};
-
-function deriveWebSocketUrl(apiBaseUrl: string): string {
-  const url = new URL(apiBaseUrl);
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  url.pathname = '/ws';
-  url.search = '';
-  return url.toString();
-}
-
-function deriveLiveWsEnabled(): boolean {
-  const flag = import.meta.env.VITE_LIVE_WS_ENABLED;
-  if (flag !== undefined) return String(flag).toLowerCase() === 'true';
-
-  // Vercel serverless deployments do not expose our custom /ws upgrade endpoint.
-  return !((import.meta.env.VITE_API_BASE_URL ?? '').includes('vercel.app'));
-}
+  apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, ''),
+  wsBaseUrl: resolveWsBase(),
+  liveWsEnabled: import.meta.env.VITE_LIVE_WS_ENABLED !== 'false',
+  // Esri Canvas basemaps: keyless, muted styling designed for data overlays.
+  // Each theme is a base layer plus a transparent label layer drawn on top.
+  tiles: {
+    dark: [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    ],
+    light: [
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    ],
+    attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+    maxZoom: 16,
+  },
+  polling: {
+    trafficMs: 30_000,
+    liveFlightMs: 10_000,
+  },
+} as const;

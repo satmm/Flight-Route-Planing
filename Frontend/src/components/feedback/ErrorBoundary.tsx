@@ -1,11 +1,20 @@
-import { Component, ErrorInfo, PropsWithChildren, ReactNode } from 'react';
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import { Box, Button, Paper, Stack, Typography } from '@mui/material';
+import { Component, ErrorInfo, ReactNode } from 'react';
+
+interface Props {
+  children: ReactNode;
+  /** Panel-scoped boundaries render inline; the root boundary renders full-page. */
+  scope?: 'app' | 'panel';
+  label?: string;
+}
 
 interface State {
   error?: Error;
 }
 
-export class ErrorBoundary extends Component<PropsWithChildren, State> {
+export class ErrorBoundary extends Component<Props, State> {
   state: State = {};
 
   static getDerivedStateFromError(error: Error): State {
@@ -13,24 +22,40 @@ export class ErrorBoundary extends Component<PropsWithChildren, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('Application boundary captured an error', error, info);
+    // Hook point for an error reporter (Sentry etc.).
+    console.error(`[${this.props.label ?? 'app'}] render error`, error, info.componentStack);
   }
 
-  render(): ReactNode {
-    if (this.state.error) {
-      return (
-        <Box sx={{ p: 3 }}>
-          <Stack spacing={2}>
-            <Typography variant="h5">Flight deck needs a reset</Typography>
-            <Alert severity="error">{this.state.error.message}</Alert>
-            <Button type="button" variant="contained" onClick={() => window.location.assign('/')}>
-              Return Home
-            </Button>
-          </Stack>
-        </Box>
-      );
-    }
+  private reset = () => this.setState({ error: undefined });
 
-    return this.props.children;
+  render(): ReactNode {
+    const { error } = this.state;
+    if (!error) return this.props.children;
+
+    const isPanel = this.props.scope === 'panel';
+    const body = (
+      <Stack spacing={1.5} alignItems={isPanel ? 'flex-start' : 'center'} textAlign={isPanel ? 'left' : 'center'}>
+        <WarningAmberRoundedIcon color="warning" sx={{ fontSize: isPanel ? 26 : 44 }} />
+        <Typography variant={isPanel ? 'h4' : 'h2'}>
+          {isPanel ? `${this.props.label ?? 'This panel'} hit a problem` : 'Something went wrong'}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 420 }}>
+          {error.message}
+        </Typography>
+        <Stack direction="row" spacing={1}>
+          <Button variant="outlined" size="small" startIcon={<ReplayRoundedIcon />} onClick={this.reset}>
+            Try again
+          </Button>
+          {!isPanel && (
+            <Button variant="contained" size="small" onClick={() => window.location.assign('/')}>
+              Back to search
+            </Button>
+          )}
+        </Stack>
+      </Stack>
+    );
+
+    if (isPanel) return <Paper sx={{ p: 2.5 }}>{body}</Paper>;
+    return <Box sx={{ minHeight: '70vh', display: 'grid', placeItems: 'center', p: 3 }}>{body}</Box>;
   }
 }

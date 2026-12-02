@@ -1,6 +1,6 @@
-vercel.json
-node_modules
-dist
-build
+node_modules/
+dist/
 *.tsbuildinfo
 .env
+.env.*
+!.env.example

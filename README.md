@@ -1,134 +1,117 @@
-# Flight Navigation Intelligence Platform
+# RouteIQ — Flight Navigation Intelligence
 
-Production-style aviation route planning dashboard with a React + Vite frontend and a Next.js (Pages Router API) backend.
+Aviation route planning dashboard: pick two airports and an aircraft, get candidate
+routes, live METAR weather along the route, corridor traffic from ADS-B, fuel/CO₂ and
+block-time estimates, and an explainable **GO / CAUTION / NO-GO** decision.
 
-## Project Structure
+| | |
+|---|---|
+| **Frontend** | React 18 · Vite · TypeScript · MUI 7 · Leaflet |
+| **Backend** | Node 22 · Express · `ws` · Zod · Pino |
+| **Runs without any API key** | every external provider has a fallback |
 
-- `Frontend` - React, Vite, TypeScript UI.
-- `Backend` - Next.js API server, service/provider layers, caching, and integrations.
+---
 
-## Prerequisites
-
-- Node.js `>= 20`
-- npm `>= 10`
-- Git
-
-Check versions:
-
-```sh
-node -v
-npm -v
-```
-
-## First-Time Setup (Fresh Clone)
-
-1. Clone and open the project:
+## Quick start
 
 ```sh
-git clone <your-repo-url>
-cd flight-navigation
-```
-
-2. Install backend dependencies:
-
-```sh
+# Terminal 1 — API on http://localhost:5000
 cd Backend
 npm install
-```
+npm run dev
 
-3. Install frontend dependencies:
-
-```sh
-cd ../Frontend
+# Terminal 2 — app on http://localhost:5173
+cd Frontend
 npm install
-```
-
-4. Start backend (Terminal 1):
-
-```sh
-cd Backend
 npm run dev
 ```
 
-5. Start frontend (Terminal 2):
+The Vite dev server proxies `/api` and `/ws` to the backend, so no CORS or `.env`
+setup is needed for local development.
 
-```sh
-cd Frontend
-npm run dev
+**Docker:** `docker compose up --build` → app on <http://localhost:8080>
+(nginx serves the SPA and proxies the API/WebSocket to the backend container).
+
+---
+
+## API keys
+
+All optional. Copy `Backend/.env.example` to `Backend/.env` and fill in what you have.
+
+| Key | Without it | With it | Get one |
+|---|---|---|---|
+| `FLIGHT_PLAN_DB_API_KEY` | Routes are generated great-circle paths with synthetic waypoints | Real published IFR routes with named fixes/VORs | Free — [flightplandatabase.com](https://flightplandatabase.com) → Settings → API |
+| `OPENSKY_CLIENT_ID` + `OPENSKY_CLIENT_SECRET` | Anonymous OpenSky (low daily quota), then ADSB.lol | ~10× higher OpenSky quota | Free — [opensky-network.org](https://opensky-network.org) → Account → API client |
+
+Keyless providers already in use: aviationweather.gov (METARs), Open-Meteo (enroute
+weather/wind), ADSB.lol (traffic fallback), Esri Canvas basemaps (map tiles).
+Sunrise/sunset is computed locally.
+
+The badge in the top bar shows which sources are live; hover it for details.
+`GET /api/providers` returns the same information.
+
+---
+
+## Architecture
+
+```
+Frontend (React)                         Backend (Express + ws)
+────────────────                         ──────────────────────
+features/route-search  ─┐                http/        routes · controllers · zod schemas
+features/flight-detail ─┼─ api/ ──REST──▶ services/    FlightService (orchestration)
+hooks/useLiveFlight ────┘     └──WS────▶ realtime/    live-flight stream
+components/ui (design system)            domain/      pure rules: flight category, risk, GO/NO-GO
+theme/ (tokens → MUI + CSS vars)         providers/   FlightPlanDB · METAR · Open-Meteo · OpenSky · ADSB.lol
+                                         repositories/ airport DB (bundled CSV, indexed in memory)
+                                         lib/         cache (TTL + request coalescing) · geo · solar · retry
 ```
 
-6. Open the app:
+**Principles**
 
-- Frontend: `http://localhost:5173`
-- Backend API base: `http://localhost:5001/api`
+- **Backend-for-frontend.** The browser talks only to our API. Weather, daylight and
+  traffic are aggregated server-side, cached, and returned as one typed payload.
+- **Graceful degradation.** Each provider chain ends in a deterministic fallback, so the
+  UI never renders empty because a third party is down or a key is missing.
+- **Pure domain core.** `Backend/src/domain/flightRules.ts` (FAA flight categories,
+  convective detection, risk scoring, decision + reasons) has no I/O and is unit tested.
+- **Composition root.** `Backend/src/container.ts` is the only place that wires concrete
+  implementations; swapping the in-memory cache for Redis is a one-line change.
+- **Contracts.** `Backend/src/domain/types.ts` ⇄ `Frontend/src/api/types.ts`.
 
-## Environment Files
+### REST API (`/api`)
 
-Use only one environment file per app:
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/health` · `/providers` · `/metrics` | ops endpoints |
+| GET | `/aircraft` | performance catalog used for fuel/time |
+| GET | `/airports?q=` | ranked search: ICAO/IATA exact → prefix → contains |
+| GET | `/flightplans?fromICAO=&toICAO=` | candidate routes |
+| POST | `/routes` | `{ fromICAO, toICAO }` → best route detail |
+| GET | `/flightplans/:id` | route with nodes |
+| GET | `/flightplans/:id/intelligence?aircraft=` | weather, fuel, daylight, decision |
+| GET | `/flightplans/:id/traffic` | aircraft near the corridor |
+| GET | `/flights/:provider/:id?routeId=` | single aircraft + progress along route |
+| GET | `/fuel?aircraft=&distance=` | fuel/CO₂ estimate |
 
-- `Backend/.env`
-- `Frontend/.env`
+**WebSocket:** `/ws/flights/:provider/:flightId/live?routeId=` pushes a position every
+10 s. The client falls back to REST polling if the socket can't be established.
 
-Both `.env` files are part of this project setup. Update values as needed for your environment.
+---
 
-### Backend env reference (`Backend/.env`)
+## Scripts
 
-| Key | Required | Description | Example |
-| --- | --- | --- | --- |
-| `PORT` | Yes | Backend server port. | `5001` |
-| `NODE_ENV` | Yes | Runtime mode. | `development` |
-| `LOG_LEVEL` | Yes | Log verbosity level. | `info` |
-| `CORS_ORIGINS` | Yes | Comma-separated allowed frontend origins. | `http://localhost:5173,http://localhost:3000` |
-| `FLIGHT_PLAN_DB_API_KEY` | Optional | Flight Plan Database key. Leave empty to use generated fallback routes. | `` |
-| `FLIGHT_PLAN_DB_BASE_URL` | Yes | Base URL for flight plan provider. | `https://api.flightplandatabase.com` |
-| `AVIATION_WEATHER_BASE_URL` | Yes | Base URL for aviation weather provider. | `https://aviationweather.gov/api/data` |
-| `OPEN_METEO_BASE_URL` | Yes | Base URL for Open-Meteo data. | `https://api.open-meteo.com/v1` |
-| `OPENSKY_BASE_URL` | Yes | Base URL for OpenSky live traffic provider. | `https://opensky-network.org/api` |
-| `ADSB_LOL_BASE_URL` | Yes | Base URL for ADSB.lol fallback traffic provider. | `https://api.adsb.lol` |
-| `FLIGHT_TRACKING_MODE` | Yes | `auto` uses live + fallback, `mock` forces mock traffic. | `auto` |
-| `AIRPORT_CSV_PATH` | Yes | Path to airport CSV used by backend airport repository. | `../Frontend/public/iata-icao.csv` |
-| `CACHE_TTL_SECONDS` | Yes | Cache time-to-live in seconds. | `300` |
-| `RATE_LIMIT_WINDOW_MS` | Yes | Rate limit window duration in milliseconds. | `60000` |
-| `RATE_LIMIT_MAX` | Yes | Max requests allowed per rate limit window. | `120` |
-| `API_KEY` | Yes | Project-specific backend key used by your app logic. | `<your-key>` |
+| Backend | |
+|---|---|
+| `npm run dev` | watch mode (tsx) |
+| `npm test` | unit tests (node:test) |
+| `npm run typecheck` / `build` / `start` | |
 
-### Frontend env reference (`Frontend/.env`)
+| Frontend | |
+|---|---|
+| `npm run dev` | Vite with API proxy |
+| `npm run typecheck` / `build` / `preview` | |
 
-| Key | Required | Description | Example |
-| --- | --- | --- | --- |
-| `VITE_API_BASE_URL` | Yes | Backend REST API base URL used by the frontend. | `http://localhost:5001/api` |
-| `VITE_WS_BASE_URL` | Yes | Backend WebSocket URL for live flight updates. | `ws://localhost:5001/ws` |
-| `VITE_TILE_URL` | Yes | Map tile URL template. | `https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png` |
-| `VITE_TILE_ATTRIBUTION` | Yes | Attribution text displayed for map tiles. | `© OpenStreetMap contributors` |
+CI (`.github/workflows/ci.yml`) typechecks, tests and builds both apps, then builds the
+Docker images.
 
-## Useful Commands
-
-Backend:
-
-```sh
-cd Backend
-npm run dev
-npm run typecheck
-npm run build
-```
-
-Frontend:
-
-```sh
-cd Frontend
-npm run dev
-npm run typecheck
-npm run build
-npm run preview
-```
-
-## Docker (Optional)
-
-```sh
-docker compose up --build
-```
-
-## Notes
-
-- If optional provider keys are not set in backend `.env`, the app uses deterministic fallback behavior.
-- API keys should only be stored in `Backend/.env` and never in frontend code.
+> Planning and educational use only — not for navigation.

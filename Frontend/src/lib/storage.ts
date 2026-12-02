@@ -1,16 +1,17 @@
-export function readJson<T>(key: string, fallback: T): T {
+/** localStorage wrappers that never throw (private mode, disabled storage, quota). */
+export function readStorage<T>(key: string, fallback: T): T {
   try {
-    const value = window.localStorage.getItem(key);
-    return value ? (JSON.parse(value) as T) : fallback;
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? fallback : (JSON.parse(raw) as T);
   } catch {
     return fallback;
   }
 }
 
-export function writeJson<T>(key: string, value: T): void {
+export function writeStorage<T>(key: string, value: T): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Storage can be unavailable in private or restricted browser contexts.
+    // Storage unavailable — preferences simply won't persist.
   }
 }

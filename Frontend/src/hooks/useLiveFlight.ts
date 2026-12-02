@@ -1,112 +1,82 @@
 import { useEffect, useState } from 'react';
+import { flightApi } from '../api/flightApi';
+import { isAbortError } from '../api/http';
+import { openLiveFlightSocket } from '../api/liveFlightSocket';
+import { LiveFlightDetail, LiveFlightProvider } from '../api/types';
 import { config } from '../config/env';
-import { flightApi } from '../services/api/flightApi';
-import { createLiveFlightSocket } from '../services/realtime/liveFlightClient';
-import { LiveFlightDetail, LiveFlightProvider, SocketStatus } from '../types/domain';
 
-const WS_MAX_RETRIES = 5;
-const WS_BACKOFF_BASE_MS = 1000;
-const WS_TIMEOUT_MS = 5000;
-const POLL_INTERVAL_MS = 10000;
+export type LiveLinkStatus = 'idle' | 'connecting' | 'live' | 'polling' | 'offline';
 
-export function useLiveFlight(provider?: LiveFlightProvider, flightId?: string, routeId?: string) {
+const MAX_RECONNECTS = 4;
+const BACKOFF_BASE_MS = 1000;
+
+/**
+ * Streams one aircraft over WebSocket; after repeated socket failures it degrades
+ * to REST polling so the panel keeps updating behind restrictive proxies.
+ */
+export function useLiveFlight(provider: LiveFlightProvider | undefined, flightId: string | undefined, routeId: string) {
   const [detail, setDetail] = useState<LiveFlightDetail>();
-  const [status, setStatus] = useState<SocketStatus>('closed');
-  const [connectionStatus, setConnectionStatus] = useState<'live' | 'degraded' | 'offline'>('degraded');
-  const [retryCount, setRetryCount] = useState(0);
+  const [status, setStatus] = useState<LiveLinkStatus>('idle');
 
   useEffect(() => {
-    if (!provider || !flightId) {
-      setDetail(undefined);
-      setStatus('closed');
-      setConnectionStatus('offline');
-      setRetryCount(0);
+    setDetail(undefined);
+    if (!provider || !flightId || provider === 'mock') {
+      setStatus('idle');
       return;
     }
 
-    let pollTimer: number | undefined;
-    let staleTimer: number | undefined;
-    let reconnectTimer: number | undefined;
-    let socket: WebSocket | undefined;
     let stopped = false;
+    let socket: WebSocket | undefined;
+    let reconnects = 0;
+    let reconnectTimer: number | undefined;
+    let pollTimer: number | undefined;
+    const pollController = new AbortController();
 
     const startPolling = () => {
-      if (pollTimer) return;
-      setStatus('fallback');
-      setConnectionStatus('degraded');
-      const poll = () => {
+      if (pollTimer || stopped) return;
+      setStatus('polling');
+      const poll = () =>
         flightApi
-          .getLiveFlight(provider, flightId, routeId)
-          .then((next) => {
-            setDetail(next);
-          })
-          .catch(() => setConnectionStatus('offline'));
-      };
-      poll();
-      pollTimer = window.setInterval(poll, POLL_INTERVAL_MS);
+          .getLiveFlight(provider, flightId, routeId, { signal: pollController.signal })
+          .then((next) => !stopped && setDetail(next))
+          .catch((error) => !stopped && !isAbortError(error) && setStatus('offline'));
+      void poll();
+      pollTimer = window.setInterval(() => void poll(), config.polling.liveFlightMs);
     };
-
-    const clearPolling = () => {
-      if (pollTimer) window.clearInterval(pollTimer);
-      pollTimer = undefined;
-    };
-
-    if (!config.liveWsEnabled) {
-      startPolling();
-      return () => {
-        stopped = true;
-        clearPolling();
-      };
-    }
 
     const connect = () => {
       if (stopped) return;
       setStatus('connecting');
-      socket = createLiveFlightSocket(provider, flightId, routeId, {
-        onFrame: (nextDetail) => {
-          setDetail(nextDetail);
+      socket = openLiveFlightSocket(provider, flightId, routeId, {
+        onFrame: (next) => {
+          reconnects = 0;
+          setDetail(next);
           setStatus('live');
-          setConnectionStatus('live');
-          setRetryCount(0);
-          clearPolling();
-          if (staleTimer) window.clearTimeout(staleTimer);
-          staleTimer = window.setTimeout(() => {
-            setConnectionStatus('degraded');
-            startPolling();
-          }, WS_TIMEOUT_MS);
         },
-        onError: () => {
-          setConnectionStatus('degraded');
-          startPolling();
-        },
+        onProviderError: () => setStatus((current) => (current === 'live' ? 'live' : 'connecting')),
         onClose: () => {
           if (stopped) return;
-          setRetryCount((count) => {
-            const next = count + 1;
-            if (next > WS_MAX_RETRIES) {
-              setConnectionStatus('offline');
-              setStatus('fallback');
-              startPolling();
-              return next;
-            }
-            const waitMs = WS_BACKOFF_BASE_MS * 2 ** (next - 1);
-            reconnectTimer = window.setTimeout(connect, waitMs);
-            return next;
-          });
+          reconnects += 1;
+          if (reconnects > MAX_RECONNECTS) {
+            startPolling();
+            return;
+          }
+          reconnectTimer = window.setTimeout(connect, BACKOFF_BASE_MS * 2 ** (reconnects - 1));
         },
       });
     };
 
-    connect();
+    if (config.liveWsEnabled) connect();
+    else startPolling();
 
     return () => {
       stopped = true;
-      clearPolling();
-      if (staleTimer) window.clearTimeout(staleTimer);
+      pollController.abort();
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
-      socket?.close();
+      if (pollTimer) window.clearInterval(pollTimer);
+      socket?.close(1000, 'unsubscribe');
     };
-  }, [flightId, provider, routeId]);
+  }, [provider, flightId, routeId]);
 
-  return { detail, status, connectionStatus, retryCount };
+  return { detail, status };
 }

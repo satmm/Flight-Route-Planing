@@ -9,9 +9,10 @@ import {
   LiveFlightProvider,
   RouteContext,
   RouteNode,
-} from "../types/domain";
-import { HttpError } from "../utils/httpError";
-import { retry } from "../utils/retry";
+} from "../domain/types";
+import { HttpError } from "../lib/httpError";
+import { retry } from "../lib/retry";
+import { OpenSkyTokenProvider } from "./openSkyAuth";
 
 export interface FlightTrackingProvider {
   getFlightsNearRoute(
@@ -36,10 +37,15 @@ export class CompositeFlightTrackingProvider implements FlightTrackingProvider {
   private readonly emptyFallbackProvider =
     new EmptyFlightTrackingFallbackProvider();
 
-  constructor() {
+  constructor(private readonly openSkyAuth = new OpenSkyTokenProvider()) {
     this.openSkyClient = axios.create({
       baseURL: env.OPENSKY_BASE_URL,
       timeout: 6000,
+    });
+    this.openSkyClient.interceptors.request.use(async (config) => {
+      const token = await this.openSkyAuth.getToken();
+      if (token) config.headers.Authorization = `Bearer ${token}`;
+      return config;
     });
     this.adsbLolClient = axios.create({
       baseURL: env.ADSB_LOL_BASE_URL,
