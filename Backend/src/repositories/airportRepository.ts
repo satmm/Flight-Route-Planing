@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { airportCsvPath } from '../config/env';
+import { env } from '../config/env';
 import { logger } from '../config/logger';
 import { Airport } from '../domain/types';
 
@@ -8,16 +8,22 @@ interface IndexedAirport {
   haystack: string;
 }
 
+/** [countryCode, regionName, iata, icao, name, latitude, longitude] */
+type AirportRow = [string, string, string, string, string, number, number];
+
 /**
- * Read-only airport store backed by the bundled IATA/ICAO CSV (~9k rows).
- * Loaded once, then served from memory with an ICAO index.
+ * Read-only airport store (~7.8k airports), served from memory with an ICAO index.
+ *
+ * Default source is data/airports.json loaded with a static `require`, so every
+ * bundler (Vercel's function tracer included) packages it — no runtime file paths.
+ * AIRPORT_CSV_PATH can point at a custom CSV instead.
  */
 export class AirportRepository {
   private loading?: Promise<void>;
   private byIcao = new Map<string, Airport>();
   private indexed: IndexedAirport[] = [];
 
-  constructor(private readonly csvPath = airportCsvPath) {}
+  constructor(private readonly csvPath = env.AIRPORT_CSV_PATH) {}
 
   /** Eagerly load at boot so the first user request is fast and a bad path fails loudly. */
   async warmUp(): Promise<number> {
@@ -52,22 +58,17 @@ export class AirportRepository {
   }
 
   private async load(): Promise<void> {
-    const raw = await fs.readFile(this.csvPath, 'utf8');
-    const [, ...rows] = raw.split(/\r?\n/).filter(Boolean);
-
+    const rows = this.csvPath ? await readCsvRows(this.csvPath) : bundledRows();
     const airports = rows
-      .map((row): Airport => {
-        const [countryCode, regionName, iata, icao, name, latitude, longitude] = parseCsvLine(row);
-        return {
-          countryCode,
-          regionName,
-          iata: iata || undefined,
-          icao: icao.toUpperCase(),
-          name,
-          latitude: Number(latitude),
-          longitude: Number(longitude),
-        };
-      })
+      .map(([countryCode, regionName, iata, icao, name, latitude, longitude]): Airport => ({
+        countryCode,
+        regionName,
+        iata: iata || undefined,
+        icao: icao.toUpperCase(),
+        name,
+        latitude: Number(latitude),
+        longitude: Number(longitude),
+      }))
       .filter((airport) => airport.icao && Number.isFinite(airport.latitude) && Number.isFinite(airport.longitude));
 
     this.byIcao = new Map(airports.map((airport) => [airport.icao, airport]));
@@ -75,8 +76,22 @@ export class AirportRepository {
       airport,
       haystack: [airport.name, airport.regionName, airport.countryCode].join(' ').toLowerCase(),
     }));
-    logger.info({ count: airports.length, path: this.csvPath }, 'Airport database loaded');
+    logger.info({ count: airports.length, source: this.csvPath ?? 'bundled' }, 'Airport database loaded');
   }
+}
+
+function bundledRows(): AirportRow[] {
+  // Static path on purpose: lets bundlers inline the file. Resolves to Backend/data from src/ and dist/.
+  return require('../../data/airports.json') as AirportRow[];
+}
+
+async function readCsvRows(csvPath: string): Promise<AirportRow[]> {
+  const raw = await fs.readFile(csvPath, 'utf8');
+  const [, ...lines] = raw.split(/\r?\n/).filter(Boolean);
+  return lines.map((line) => {
+    const [countryCode, regionName, iata, icao, name, latitude, longitude] = parseCsvLine(line);
+    return [countryCode, regionName, iata, icao, name, Number(latitude), Number(longitude)];
+  });
 }
 
 function scoreMatch({ airport, haystack }: IndexedAirport, q: string): number {

@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
@@ -56,17 +54,6 @@ export const env = parsed.data;
 export const corsOrigins = env.CORS_ORIGINS.split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
-
-/**
- * Backend/data/airports.csv, resolved for every runtime: src/ under tsx, dist/ when
- * compiled, and the Vercel function bundle (cwd = project root, data/ included).
- */
-export const airportCsvPath =
-  env.AIRPORT_CSV_PATH ??
-  [path.resolve(__dirname, '../../data/airports.csv'), path.resolve(process.cwd(), 'data/airports.csv')].find((candidate) =>
-    fs.existsSync(candidate),
-  ) ??
-  path.resolve(process.cwd(), 'data/airports.csv');
 
 export const features = {
   flightPlanDatabase: Boolean(env.FLIGHT_PLAN_DB_API_KEY),

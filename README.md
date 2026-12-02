@@ -42,7 +42,7 @@ Vercel hosts this as **two projects from the same repo**:
 | Web | `Frontend` | `VITE_API_BASE_URL=https://<api>.vercel.app/api` |
 
 - `Backend/vercel.json` runs the Express app as one serverless function (`Backend/api/index.ts`)
-  and bundles `data/airports.csv`.
+  (the airport database is a bundled JSON module, so no extra file config is needed).
 - `Frontend/vercel.json` rewrites every path to `index.html`, so deep links like
   `/flight/VIDP-VOBL` work.
 - Vercel cannot hold WebSockets, so live aircraft tracking automatically uses 10-second
