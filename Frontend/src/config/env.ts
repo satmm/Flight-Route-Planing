@@ -9,10 +9,22 @@ function resolveWsBase(): string {
   return origin.replace(/^http/, 'ws');
 }
 
+/**
+ * Serverless hosts (Vercel) cannot upgrade WebSockets: default to REST polling when
+ * the API lives on one, unless VITE_LIVE_WS_ENABLED explicitly says otherwise.
+ */
+function resolveLiveWsEnabled(): boolean {
+  const flag = import.meta.env.VITE_LIVE_WS_ENABLED;
+  if (flag !== undefined) return flag === 'true';
+  const api = import.meta.env.VITE_API_BASE_URL ?? '';
+  const host = /^https?:/.test(api) ? new URL(api).hostname : window.location.hostname;
+  return !host.endsWith('.vercel.app');
+}
+
 export const config = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/$/, ''),
   wsBaseUrl: resolveWsBase(),
-  liveWsEnabled: import.meta.env.VITE_LIVE_WS_ENABLED !== 'false',
+  liveWsEnabled: resolveLiveWsEnabled(),
   // Esri Canvas basemaps: keyless, muted styling designed for data overlays.
   // Each theme is a base layer plus a transparent label layer drawn on top.
   tiles: {

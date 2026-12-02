@@ -32,6 +32,24 @@ setup is needed for local development.
 **Docker:** `docker compose up --build` → app on <http://localhost:8080>
 (nginx serves the SPA and proxies the API/WebSocket to the backend container).
 
+### Deploying to Vercel
+
+Vercel hosts this as **two projects from the same repo**:
+
+| Project | Root Directory | Environment variables |
+|---|---|---|
+| API | `Backend` | `CORS_ORIGINS=https://<frontend>.vercel.app` · optional keys (`AVIATIONSTACK_API_KEY`, …) |
+| Web | `Frontend` | `VITE_API_BASE_URL=https://<api>.vercel.app/api` |
+
+- `Backend/vercel.json` runs the Express app as one serverless function (`Backend/api/index.ts`)
+  and bundles `data/airports.csv`.
+- `Frontend/vercel.json` rewrites every path to `index.html`, so deep links like
+  `/flight/VIDP-VOBL` work.
+- Vercel cannot hold WebSockets, so live aircraft tracking automatically uses 10-second
+  REST polling when the API is on `*.vercel.app`. Use Docker (or any long-running Node host)
+  for true streaming.
+- `VITE_*` variables are baked in at build time: redeploy the web project after changing them.
+
 ---
 
 ## API keys
